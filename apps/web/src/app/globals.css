@@ -1,0 +1,224 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Barlow+Condensed:wght@600;700;800;900&display=swap');
+
+@layer base {
+  :root {
+    --brand-primary: #00d4a0;
+    --brand-primary-dark: #00b388;
+    --bg-primary: #0b1117;
+    --bg-card: #111b27;
+    --bg-card-hover: #152232;
+    --border-color: #1c2b3d;
+    --text-primary: #ffffff;
+    --text-secondary: #8892a0;
+    --text-muted: #5a7090;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-[#0b1117] text-white font-sans;
+    background-color: #0b1117;
+  }
+
+  ::selection {
+    @apply bg-brand-500/30 text-white;
+  }
+}
+
+@layer components {
+  /* Dark Card styles */
+  .card {
+    @apply rounded-xl border border-white/[0.06];
+    background: #111b27;
+  }
+
+  .card-hover {
+    @apply rounded-xl border border-white/[0.06] transition-all duration-200;
+    background: #111b27;
+  }
+  .card-hover:hover {
+    background: #152232;
+    border-color: rgba(0, 212, 160, 0.2);
+    box-shadow: 0 0 20px rgba(0, 212, 160, 0.05);
+  }
+
+  /* Brand button */
+  .btn-brand {
+    @apply inline-flex items-center justify-center gap-2 font-semibold px-6 py-3 rounded-xl transition-all;
+    background: linear-gradient(135deg, #00d4a0, #00b388);
+    color: #0b1117;
+  }
+  .btn-brand:hover {
+    box-shadow: 0 0 24px rgba(0, 212, 160, 0.3);
+    transform: translateY(-1px);
+  }
+
+  .btn-outline {
+    @apply inline-flex items-center justify-center gap-2 font-semibold px-6 py-3 rounded-xl border border-white/10 text-white transition-all;
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(8px);
+  }
+  .btn-outline:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+
+  /* Sport badge */
+  .sport-badge {
+    @apply inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider;
+    background: rgba(0, 212, 160, 0.1);
+    color: #00d4a0;
+    border: 1px solid rgba(0, 212, 160, 0.2);
+  }
+  .sport-badge-inactive {
+    @apply inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider;
+    background: rgba(255, 255, 255, 0.03);
+    color: #8892a0;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  /* Filter chip */
+  .filter-chip {
+    @apply px-4 py-2 text-sm font-medium rounded-lg transition-colors;
+    background: rgba(255, 255, 255, 0.03);
+    color: #8892a0;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .filter-chip:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+  }
+  .filter-chip.active {
+    background: rgba(0, 212, 160, 0.15);
+    color: #00d4a0;
+    border-color: rgba(0, 212, 160, 0.3);
+  }
+
+  /* Odds button */
+  .odds-btn {
+    @apply text-center px-4 py-2.5 rounded-lg transition-all font-semibold;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+  }
+  .odds-btn:hover {
+    background: rgba(0, 212, 160, 0.1);
+    border-color: rgba(0, 212, 160, 0.3);
+  }
+  .odds-btn.selected {
+    background: rgba(0, 212, 160, 0.15);
+    border-color: #00d4a0;
+    color: #00d4a0;
+  }
+
+  /* Stat badge */
+  .stat-badge {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold;
+  }
+  .stat-win {
+    @apply stat-badge;
+    background: rgba(0, 212, 160, 0.15);
+    color: #00d4a0;
+  }
+  .stat-loss {
+    @apply stat-badge;
+    background: rgba(239, 68, 68, 0.15);
+    color: #ef4444;
+  }
+  .stat-neutral {
+    @apply stat-badge;
+    background: rgba(255, 255, 255, 0.05);
+    color: #8892a0;
+  }
+
+  /* Confidence dots */
+  .confidence-dot {
+    @apply w-2 h-2 rounded-full;
+  }
+  .confidence-dot.filled {
+    background: #00d4a0;
+  }
+  .confidence-dot.empty {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  /* Form dots (last 10) */
+  .form-dot {
+    @apply w-2.5 h-2.5 rounded-sm;
+  }
+  .form-dot.won {
+    background: #00d4a0;
+  }
+  .form-dot.lost {
+    background: #ef4444;
+  }
+
+  /* Gated content overlay */
+  .gated-overlay {
+    @apply relative overflow-hidden rounded-xl;
+  }
+  .gated-overlay::after {
+    content: '';
+    @apply absolute inset-0;
+    background: linear-gradient(to top, #111b27 0%, #111b27ee 40%, #111b2799 100%);
+  }
+
+  /* Marquee */
+  .marquee-container {
+    @apply overflow-hidden whitespace-nowrap;
+  }
+  .marquee-content {
+    @apply inline-flex gap-8;
+    animation: marquee 30s linear infinite;
+  }
+  .marquee-content:hover {
+    animation-play-state: paused;
+  }
+
+  /* Gradient text */
+  .gradient-text {
+    @apply bg-clip-text text-transparent;
+    background-image: linear-gradient(135deg, #00d4a0, #00b388);
+  }
+
+  /* Live pulse */
+  .live-dot {
+    @apply w-2 h-2 rounded-full bg-red-500;
+    animation: livePulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes livePulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* Scrollbar */
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  /* Mobile nav */
+  .mobile-nav {
+    @apply fixed bottom-0 left-0 right-0 z-50;
+    background: #0d1422ee;
+    backdrop-filter: blur(12px);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+}
+
+/* Safe area for mobile */
+.safe-area-pb {
+  padding-bottom: env(safe-area-inset-bottom);
+}

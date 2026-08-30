@@ -1,0 +1,435 @@
+// MrBet.se — Core Database Schema
+// PostgreSQL as the operational source of truth for users, tips, fixtures, markets, odds, settlements, tipsters, rankings
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ──────────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  USER
+  TIPSTER
+  ADMIN
+}
+
+enum TipStatus {
+  PENDING
+  WON
+  LOST
+  VOID
+  CASHED_OUT
+}
+
+enum MarketType {
+  MATCH_RESULT        // 1X2
+  OVER_UNDER_2_5      // Over/Under 2.5 goals
+  BTTS                // Both Teams To Score
+  HANDICAP            // Asian Handicap
+  CORRECT_SCORE       // Exact Score
+  FIRST_GOAL_SCORER   // Anytime/First Scorer
+  DOUBLE_CHANCE       // Double Chance 1X, X2, 12
+  DRAW_NO_BET
+}
+
+enum Sport {
+  FOOTBALL
+  ICE_HOCKEY
+  TENNIS
+  BASKETBALL
+  HANDBALL
+}
+
+enum SettlementStatus {
+  PENDING
+  SETTLED
+  VOIDED
+  RECONCILED
+}
+
+// ─── Users & Authentication ─────────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String
+  displayName   String
+  avatarUrl     String?
+  role          UserRole  @default(USER)
+  country       String    @default("SE")
+  language      String    @default("sv")
+  emailVerified Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  tipsterProfile TipsterProfile?
+  tipsterReviews TipsterReview[]
+  operatorReviews OperatorReview[]
+  follows        Follow[]        @relation("follower")
+  followedBy     Follow[]        @relation("followed")
+  subscriptions  Subscription[]
+
+  @@index([email])
+  @@index([role])
+}
+
+// ─── Tipster Profiles ───────────────────────────────────────────────────────────
+
+model TipsterProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  bio           String?
+  speciality    String?  // e.g., "Fotboll", "NHL"
+  totalTips     Int      @default(0)
+  winRate       Float    @default(0)    // percentage
+  roi           Float    @default(0)    // return on investment %
+  yield         Float    @default(0)    // yield %
+  profit        Float    @default(0)    // total profit in SEK
+  losingStreak  Int      @default(0)
+  winningStreak Int      @default(0)
+  avgOdds       Float    @default(0)
+  rank          Int      @default(0)
+  verified      Boolean  @default(false)
+  featured      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tips          Tip[]
+  reviews       TipsterReview[]
+
+  @@index([rank])
+  @@index([winRate(sort: Desc)])
+  @@index([roi(sort: Desc)])
+}
+
+// ─── Sports, Fixtures & Markets ─────────────────────────────────────────────────
+
+model SportRecord {
+  id          String   @id @default(cuid())
+  name        String   @unique // "Football"
+  slug        String   @unique // "fotboll"
+  active      Boolean  @default(true)
+  icon        String?
+
+  leagues     League[]
+  fixtures    Fixture[]
+}
+
+model League {
+  id          String   @id @default(cuid())
+  sportId     String
+  name        String
+  slug        String
+  country     String   @default("SE")
+  logoUrl     String?
+  active      Boolean  @default(true)
+
+  sport       SportRecord @relation(fields: [sportId], references: [id])
+  fixtures    Fixture[]
+
+  @@unique([sportId, slug])
+  @@index([country])
+}
+
+model Fixture {
+  id          String   @id @default(cuid())
+  leagueId    String
+  sportId     String
+  externalId  String?  // ID from sports data provider
+  homeTeam    String
+  awayTeam    String
+  homeLogoUrl String?
+  awayLogoUrl String?
+  kickoff     DateTime
+  status      String   @default("UPCOMING") // UPCOMING, LIVE, FINISHED, POSTPONED, CANCELLED
+  homeScore   Int?
+  awayScore   Int?
+  result      String?  // "1", "X", "2", "1-0", etc.
+  settled     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  league      League   @relation(fields: [leagueId], references: [id])
+  sport       SportRecord @relation(fields: [sportId], references: [id])
+  markets     Market[]
+  tips        Tip[]
+
+  @@unique([sportId, externalId])
+  @@index([kickoff])
+  @@index([status])
+  @@index([leagueId])
+}
+
+model Market {
+  id          String     @id @default(cuid())
+  fixtureId   String
+  type        MarketType
+  name        String     // "Matchresultat", "Över/Under 2.5"
+  active      Boolean    @default(true)
+  settled     Boolean    @default(false)
+  result      String?    // winning outcome
+  settlementStatus SettlementStatus @default(PENDING)
+  settlementVersion Int  @default(1)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  fixture     Fixture    @relation(fields: [fixtureId], references: [id], onDelete: Cascade)
+  odds        Odds[]
+  tips        Tip[]
+
+  @@unique([fixtureId, type])
+  @@index([type])
+  @@index([settled])
+}
+
+// ─── Odds (versioned for audit) ────────────────────────────────────────────────
+
+model Odds {
+  id          String   @id @default(cuid())
+  marketId    String
+  provider    String   // "odds-api", "manual", etc.
+  providerOddsId String?
+  outcome     String   // "1", "X", "2", "Over", "Under", etc.
+  value       Decimal  @db.Decimal(8, 3)
+  previousValue Decimal? @db.Decimal(8, 3)
+  version     Int      @default(1)
+  active      Boolean  @default(true)
+  fetchedAt   DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  market      Market   @relation(fields: [marketId], references: [id], onDelete: Cascade)
+  tips        Tip[]
+
+  @@unique([marketId, provider, outcome, version])
+  @@index([marketId])
+  @@index([provider])
+}
+
+// ─── Tips ───────────────────────────────────────────────────────────────────────
+
+model Tip {
+  id          String   @id @default(cuid())
+  tipsterId   String
+  fixtureId   String
+  marketId    String
+  oddsId      String?
+  selection   String   // "1", "X", "2", "Over 2.5", etc.
+  stake       Float    @default(1)    // units
+  confidence  Int?     // 1-10
+  comment     String?  // tipster's reasoning
+  status      TipStatus @default(PENDING)
+  resultProfit Float?   // final profit/loss in units
+  settledAt   DateTime?
+  verified    Boolean  @default(false)
+  featured    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tipster     TipsterProfile @relation(fields: [tipsterId], references: [id], onDelete: Cascade)
+  fixture     Fixture        @relation(fields: [fixtureId], references: [id])
+  market      Market         @relation(fields: [marketId], references: [id])
+  odds        Odds?          @relation(fields: [oddsId], references: [id])
+
+  @@index([tipsterId])
+  @@index([fixtureId])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@index([tipsterId, status])
+}
+
+// ─── Social / Follow System ─────────────────────────────────────────────────────
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followedId  String
+  createdAt   DateTime @default(now())
+
+  follower    User     @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followed    User     @relation("followed", fields: [followedId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followedId])
+  @@index([followedId])
+}
+
+model TipsterReview {
+  id          String   @id @default(cuid())
+  tipsterId   String
+  userId      String
+  rating      Int      // 1-5
+  comment     String?
+  createdAt   DateTime @default(now())
+
+  tipster     TipsterProfile @relation(fields: [tipsterId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tipsterId, userId])
+  @@index([tipsterId])
+}
+
+
+// ─── Operators / Affiliates ─────────────────────────────────────────────────────
+
+model Operator {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  slug          String   @unique
+  logoUrl       String?
+  websiteUrl    String
+  bonusAmount   String?  // "500 kr"
+  bonusText     String?  // "Välkomstbonus"
+  rating        Float    @default(0)
+  reviewCount   Int      @default(0)
+  license       String?  // "Spelinspektionen"
+  features      String[] // ["Cash Out", "Live Streaming", "Bet Builder"]
+  active        Boolean  @default(true)
+  featured      Boolean  @default(false)
+  affiliateUrl  String?
+  affiliateCode String?
+  commission    Float?   // affiliate commission %
+  metaTitle     String?
+  metaDesc      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  reviews       OperatorReview[]
+  affiliateClicks AffiliateClick[]
+  affiliateConversions AffiliateConversion[]
+
+  @@index([rating(sort: Desc)])
+  @@index([featured])
+}
+
+model OperatorReview {
+  id          String   @id @default(cuid())
+  operatorId  String
+  userId      String
+  rating      Int
+  title       String?
+  comment     String?
+  pros        String[]
+  cons        String[]
+  createdAt   DateTime @default(now())
+
+  operator    Operator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([operatorId, userId])
+  @@index([operatorId])
+}
+
+
+// ─── Subscriptions / Gating ─────────────────────────────────────────────────────
+
+model Subscription {
+  id          String   @id @default(cuid())
+  userId      String
+  tipsterId   String
+  plan        String   // "free", "monthly", "yearly"
+  price       Float    // SEK
+  expiresAt   DateTime?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tipsterId])
+}
+
+// ─── Affiliate Tracking ─────────────────────────────────────────────────────────
+
+model AffiliateClick {
+  id          String   @id @default(cuid())
+  userId      String?
+  operatorId  String
+  source      String   // "comparison", "review", "tip"
+  url         String
+  ipHash      String?  // hashed IP
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  operator    Operator @relation(fields: [operatorId], references: [id])
+  conversions AffiliateConversion[]
+
+  @@index([operatorId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model AffiliateConversion {
+  id              String   @id @default(cuid())
+  affiliateClickId String?
+  operatorId      String
+  userId          String?
+  commission      Float
+  status          String   @default("pending") // pending, approved, paid
+  createdAt       DateTime @default(now())
+
+  click           AffiliateClick? @relation(fields: [affiliateClickId], references: [id])
+  operator        Operator @relation(fields: [operatorId], references: [id])
+
+  @@index([operatorId])
+  @@index([status])
+}
+
+// ─── Leaderboard Snapshots ──────────────────────────────────────────────────────
+
+model LeaderboardSnapshot {
+  id          String   @id @default(cuid())
+  period      String   // "daily", "weekly", "monthly", "alltime"
+  date        DateTime
+  tipsterId   String
+  rank        Int
+  winRate     Float
+  roi         Float
+  profit      Float
+  totalTips   Int
+  createdAt   DateTime @default(now())
+
+  @@unique([period, date, tipsterId])
+  @@index([period, date, rank])
+}
+
+// ─── Audit Log ──────────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  entity      String   // "Market", "Settlement", "Odds"
+  entityId    String
+  action      String   // "create", "update", "settle", "reconcile"
+  before      Json?
+  after       Json?
+  actor       String?  // system, user ID, worker ID
+  createdAt   DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@index([action])
+}
+
+// ─── Content (Storyblok sync cache) ─────────────────────────────────────────────
+
+model ContentSync {
+  id              String   @id @default(cuid())
+  storyblokId     String   @unique
+  slug            String
+  component       String   // Storyblok component name
+  locale          String   @default("sv")
+  publishedVersion Int
+  data            Json
+  syncedAt        DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([slug])
+  @@index([component])
+}
